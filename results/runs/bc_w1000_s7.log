@@ -1,0 +1,8 @@
+1980 feasible entry nodes (27.0s)
+  level 1:  25149 candidates, kept  1000, best DV      0.0 m/s, best T+h  1687.1 d  (195.9s)
+  level 2:  19335 candidates, kept  1000, best DV      0.0 m/s, best T+h  1629.0 d  (145.7s)
+  level 3:  14032 candidates, kept  1000, best DV      0.0 m/s, best T+h  1625.9 d  (123.9s)
+  level 4:   9638 candidates, kept  1000, best DV      0.0 m/s, best T+h  1629.7 d  (98.2s)
+  level 5:   5795 candidates, kept  1000, best DV      0.0 m/s, best T+h  1628.8 d  (74.8s)
+  level 6:   2840 candidates, kept  2840, best DV      0.0 m/s, best T+h  1635.1 d  (51.0s)
+complete feasible tours: 2840   HV = 5,784,476   time 718s
