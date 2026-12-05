@@ -12,8 +12,8 @@ from .hv import REF, nondominated
 from .problem import MU_TRAPPIST, NAMES, PLANETS, T_START_MJD2000, udp
 
 COLORS = ["coral", "seagreen", "purple", "steelblue", "firebrick", "gray", "olive"]
-LEADERBOARD = [("1. Space Coders (2022)", 5870436.818), ("3. Team HRI", 5601395.897),
-               ("9. Alien Colony Opt.", 4161632.839)]
+LEADERBOARD = [("1. Space Coders (2022)", 5870436.818), ("2. fcmaes", 5731151.887),
+               ("3. Team HRI", 5601395.897), ("9. Alien Colony Opt.", 4161632.839)]
 
 
 def _arc(r0, v0, dt_s, n=300):

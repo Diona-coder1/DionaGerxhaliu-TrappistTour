@@ -105,18 +105,36 @@ def best_T0(p, u, v, lo=1300.0, hi=1800.0):
     return 0.5 * (lo + hi)
 
 
-def entry_nodes(n_u=24, n_v=7, T0_offsets=(0.0,), planets=range(7)):
+def zero_T0s(p, u, v, lo=1485.0, hi=1515.0, step=0.05, tol=5.0):
+    """All entry times in [lo, hi] with DV_init ~ 0. Planet b circles the star
+    every ~1.5 days, so DV_init(T0) oscillates and has many zeros; the golden
+    search of best_T0 only finds one of them."""
+    T = np.arange(lo, hi + 1e-9, step)
+    f = np.array([entry_eval(p, u, v, t)[0] for t in T])
+    out = []
+    for k in range(1, len(T) - 1):
+        if f[k] <= f[k - 1] and f[k] <= f[k + 1] and f[k] < 20 * tol:
+            t_best = best_T0(p, u, v, T[k - 1], T[k + 1])
+            if entry_eval(p, u, v, t_best)[0] < tol:
+                out.append(t_best)
+    return out
+
+
+def entry_nodes(n_u=24, n_v=7, T0_offsets=(0.0,), planets=range(7), us=None, vs=None,
+                T0_scan=None):
     """Root nodes: every first planet x entry direction on a grid, with the
-    entry time T0* that minimises DV_init (optionally shifted)."""
+    entry time T0* that minimises DV_init (optionally shifted). `us` / `vs`
+    replace the uniform grid by explicit values (e.g. a dense grid in the
+    plane of the planets, v = 0.5)."""
     roots = []
+    us = [(iu + 0.5) / n_u for iu in range(n_u)] if us is None else list(us)
+    vs = [0.25 + 0.5 * (iv + 0.5) / n_v for iv in range(n_v)] if vs is None else list(vs)
     for p in planets:
-        for iu in range(n_u):
-            for iv in range(n_v):
-                u = (iu + 0.5) / n_u
-                v = 0.25 + 0.5 * (iv + 0.5) / n_v
-                T0s = best_T0(p, u, v)
-                for off in T0_offsets:
-                    T0 = T0s + off
+        for u in us:
+            for v in vs:
+                zeros = zero_T0s(p, u, v, *T0_scan) if T0_scan else [best_T0(p, u, v)]
+                T0_list = [z + off for z in zeros for off in T0_offsets]
+                for T0 in T0_list:
                     dv, ok, v_arr = entry_eval(p, u, v, T0)
                     if ok:
                         vrel = float(np.linalg.norm(v_arr - np.array(PLANETS[p].eph(T_START_MJD2000 + T0)[1])))
@@ -202,9 +220,10 @@ def _pareto(items, key_dv, key_T, eps=5.0):
 
 
 def expand(node, grid=None, windows=DEFAULT_WINDOWS, dv_cap=2500.0, de_G=60, de_NP=40,
-           max_children=30, seed=0, use_de=True, use_screen=True):
+           max_children=30, seed=0, use_de=True, use_screen=True, allowed_next=None):
     """Children of a node: screening + DE per (j, window), evaluated exactly,
-    then the per-planet (DV, T) Pareto set."""
+    then the per-planet (DV, T) Pareto set. `allowed_next` optionally
+    restricts the next planet (used to focus the first leg, e.g. b -> c)."""
     grid = duration_grid(5.0, windows[-1][1], 0.04) if grid is None else grid
     rng = np.random.default_rng(seed + int(node.t * 1000) % 100000)
     i = node.seq[-1]
@@ -212,11 +231,13 @@ def expand(node, grid=None, windows=DEFAULT_WINDOWS, dv_cap=2500.0, de_G=60, de_
     state = (i, node.t, r_i, v_pl, node.v_in)
 
     cand = screen(node, grid) if use_screen else {}      # (a) ballistic candidates
+    if allowed_next is not None:
+        cand = {j: c for j, c in cand.items() if j in allowed_next}
     legs = [(j,) + c for j, lst in cand.items() for c in lst]
     if use_de:                                            # (b) DE per (j, window)
         tasks, seeds = [], {}
         for j in range(7):
-            if j in node.seq:
+            if j in node.seq or (allowed_next is not None and j not in allowed_next):
                 continue
             for lo, hi in windows:
                 seeds_k = [encode(*c, lo, hi) for c in cand.get(j, []) if lo <= c[3] <= hi]
@@ -244,8 +265,10 @@ def expand(node, grid=None, windows=DEFAULT_WINDOWS, dv_cap=2500.0, de_G=60, de_
 
 
 # ------------------------------------------------------------------ selection
-def select(nodes, width, lams=(0.0, 1.0, 2.0, 4.0, 8.0, 16.0), per_key=None):
-    """Diverse, Pareto-aware beam selection."""
+def select(nodes, width, lams=(0.0, 1.0, 2.0, 4.0, 8.0, 16.0), per_key=None, time_bucket=None):
+    """Diverse, Pareto-aware beam selection. With `time_bucket` (days) the
+    per-key limit applies separately to every interval of elapsed time, so
+    fast and slow partial tours of the same planet set both survive."""
     if len(nodes) <= width:
         return nodes
     per_key = per_key or max(4, width // 20)
@@ -265,6 +288,8 @@ def select(nodes, width, lams=(0.0, 1.0, 2.0, 4.0, 8.0, 16.0), per_key=None):
             if k in seen:
                 continue
             key = (frozenset(nodes[k].seq), nodes[k].seq[-1])
+            if time_bucket:
+                key += (int(nodes[k].T // time_bucket),)
             if count.get(key, 0) >= per_key:
                 continue
             count[key] = count.get(key, 0) + 1
@@ -279,18 +304,21 @@ def _expand_star(node, kw):
 
 
 def beam_search(roots, width=150, expand_kw=None, verbose=True, pool=None, log=print,
-                root_width=None):
-    """Level-by-level beam search; returns all complete (7-planet) nodes."""
+                root_width=None, per_key=None, time_bucket=None, first_kw=None, lams=None):
+    """Level-by-level beam search; returns all complete (7-planet) nodes.
+    `first_kw` overrides expand() arguments for the first fly-by leg only."""
     expand_kw = expand_kw or {}
     level = select(roots, root_width or width, per_key=10 ** 9)
     for depth in range(1, 7):
         t0 = time.time()
+        kw = {**expand_kw, **(first_kw or {})} if depth == 1 else expand_kw
         if pool is not None:
-            res = pool.starmap(_expand_star, [(n, expand_kw) for n in level])
+            res = pool.starmap(_expand_star, [(n, kw) for n in level])
         else:
-            res = [expand(n, **expand_kw) for n in level]
+            res = [expand(n, **kw) for n in level]
         cand = [c for r in res for c in r]
-        level = select(cand, width) if depth < 6 else cand
+        sel_kw = {"lams": tuple(lams)} if lams else {}
+        level = select(cand, width, per_key=per_key, time_bucket=time_bucket, **sel_kw) if depth < 6 else cand
         if verbose:
             best = min((c.dv for c in cand), default=float("nan"))
             fastest = min((c.T + c.h() for c in cand), default=float("nan"))

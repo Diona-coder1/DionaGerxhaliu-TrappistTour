@@ -7,6 +7,8 @@ import os
 import pickle
 import sys
 import time
+
+import numpy as np
 from multiprocessing import Pool
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -29,15 +31,52 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--offsets", type=float, nargs="*", default=[0.0],
                     help="entry-time offsets (days) w.r.t. the DV_init-optimal T0")
+    ap.add_argument("--u-range", type=float, nargs=3, default=None, metavar=("LO", "HI", "N"),
+                    help="dense grid of N entry directions u in [LO, HI] (instead of --nu)")
+    ap.add_argument("--v-values", type=float, nargs="*", default=None,
+                    help="explicit entry latitudes v (0.5 = plane of the planets)")
+    ap.add_argument("--T0-scan", type=float, nargs=3, default=None, metavar=("LO", "HI", "STEP"),
+                    help="use every entry time in [LO, HI] with DV_init ~ 0 (instead of --offsets)")
+    ap.add_argument("--window-max", type=float, default=340.0,
+                    help="longest leg allowed with --window-step (days)")
+    ap.add_argument("--first-next", default=None,
+                    help="planet(s) allowed after the first one, e.g. 'c' for b -> c tours")
+    ap.add_argument("--first-window", type=float, nargs=3, default=None, metavar=("LO", "HI", "STEP"),
+                    help="DE time windows for the first fly-by leg: from LO to HI days in steps of STEP")
+    ap.add_argument("--window-step", type=float, default=None,
+                    help="use DE time windows of this width (days) from 5 to 340 instead of the 7 default ones")
+    ap.add_argument("--time-bucket", type=float, default=None,
+                    help="apply --per-key separately per interval of elapsed time (days)")
+    ap.add_argument("--lams", type=float, nargs="*", default=None,
+                    help="DV-vs-time weights [m/s per day] of the beam selection (default 0 1 2 4 8 16)")
+    ap.add_argument("--per-key", type=int, default=None,
+                    help="max nodes per (visited set, current planet); default width // 20")
+    ap.add_argument("--planets", default="bcdefgh",
+                    help="allowed first planets, e.g. 'b' (default: all seven)")
     ap.add_argument("--out", default="results/runs/beam_main.pkl")
     a = ap.parse_args()
 
     t0 = time.time()
-    roots = entry_nodes(n_u=a.nu, n_v=a.nv, T0_offsets=tuple(a.offsets))
+    roots = entry_nodes(n_u=a.nu, n_v=a.nv, T0_offsets=tuple(a.offsets),
+                         planets=["bcdefgh".index(c) for c in a.planets],
+                         us=np.linspace(a.u_range[0], a.u_range[1], int(a.u_range[2])) if a.u_range else None,
+                         vs=a.v_values, T0_scan=a.T0_scan)
     print(f"{len(roots)} feasible entry nodes ({time.time() - t0:.1f}s)", flush=True)
     kw = dict(de_G=a.de_G, use_de=not a.no_de, use_screen=not a.no_screen, seed=a.seed)
+    if a.window_step:
+        edges = list(np.arange(5.0, a.window_max, a.window_step)) + [a.window_max]
+        kw["windows"] = tuple((float(lo), float(hi)) for lo, hi in zip(edges[:-1], edges[1:]))
+    first_kw = {}
+    if a.first_next:
+        first_kw["allowed_next"] = {"bcdefgh".index(c) for c in a.first_next}
+    if a.first_window:
+        lo, hi, st = a.first_window
+        e = list(np.arange(lo, hi, st)) + [hi]
+        first_kw["windows"] = tuple((float(x), float(y)) for x, y in zip(e[:-1], e[1:]))
+        first_kw["max_children"] = 4 * len(first_kw["windows"])
     with Pool(a.workers) as pool:
         final = beam_search(roots, width=a.width, root_width=a.root_width, expand_kw=kw, pool=pool,
+                            per_key=a.per_key, time_bucket=a.time_bucket, first_kw=first_kw, lams=a.lams,
                             log=lambda m: print(m, flush=True))
     sols = []
     for n in final:

@@ -54,7 +54,8 @@ def main():
     sols = []
     for path in a.inputs:
         with open(path, "rb") as fh:
-            sols += pickle.load(fh)["solutions"]
+            d = pickle.load(fh)
+        sols += d["final"] if "final" in d else d["solutions"]   # also accepts a previous final.pkl
     sols = [(x, f) for x, f in sols if is_feasible(f)]
     pts = np.array([f[:2] for _, f in sols])
     print(f"{len(sols)} feasible tours from {len(a.inputs)} runs, union HV = {hypervolume(pts):,.0f}", flush=True)
