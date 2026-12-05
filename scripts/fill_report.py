@@ -56,6 +56,31 @@ nsga_feas = np.mean([load(f"nsga2_s{s}.pkl").get("n_feasible") for s in range(3)
 rnd_feas = np.mean([load(f"random_s{s}.pkl").get("n_feasible") for s in range(3)])
 rnd_best = min(min(f[0] for _, f in load(f"random_s{s}.pkl")["solutions"]) for s in range(3))
 
+# A7 (focused b -> c search)
+hv_b, s_b = hv("beam_b_w150.pkl")
+hv_bpk, _ = hv("beam_b_w150_pk40.pkl")
+hv_bws, s_bws = hv("beam_b_w150_ws8.pkl")
+hv_bct, _ = hv("bc_test.pkl")
+hv_bc300, s_bc300 = hv("bc_w300.pkl")
+hv_bc1000, s_bc1000 = hv("bc_w1000.pkl")
+A7_RUNS = ["bc_w300.pkl", "bc_w1000.pkl", "bc_w1000_s7.pkl", "bc_mid_s11.pkl", "bc_lam_s13.pkl",
+           "bc_fast.pkl", "bc_fast2.pkl", "bc_fast3.pkl"]
+a7_minutes = sum(load(n)["seconds"] for n in A7_RUNS) / 60
+
+
+def union_hv(names, extra=()):
+    pts = [f[:2] for n in names for _, f in load(n)["solutions"]] + list(extra)
+    return hypervolume(pts)
+
+
+with open(os.path.join(ROOT, "results", "final_v2", "final.pkl"), "rb") as fh:
+    OLD = pickle.load(fh)
+old_pts = [f[:2] for _, f in OLD["final"]]
+HV_OLD = OLD["hv"]
+hv_main3 = union_hv(["bc_w300.pkl", "bc_w1000.pkl", "bc_w1000_s7.pkl"], old_pts)
+hv_main5 = union_hv(["bc_w300.pkl", "bc_w1000.pkl", "bc_w1000_s7.pkl", "bc_mid_s11.pkl", "bc_lam_s13.pkl"], old_pts)
+hv_all = union_hv(A7_RUNS, old_pts)
+
 T = {}
 T["REZULTATI_KRYESOR"] = (
     f"Pipeline-i i propozuar arrin hipervëllim **{HV:,.0f}** (rezultati në platformë: "
@@ -112,22 +137,40 @@ T["DISKUTIMI_ABLACIONIT"] = (
     "Përfundimi i ablacionit: komponentët plotësojnë njëri-tjetrin, dhe DE në modelin e saktë është "
     "komponenti i domosdoshëm.")
 
+T["DISKUTIMI_A7"] = (
+    "Ndryshimet e A7 u provuan një nga një (tabela 2, rreshtat A7). Rezultatet kryesore:\n\n"
+    f"* **Vetëm b si planet i parë** (B = 150) jep {hv_b:,.0f}, më pak se A4 me të gjithë planetët. "
+    f"Arsyeja: kufiri `per_key` lë vetëm 42 nyje në nivelin 1. Me `per_key` = 40 HV rritet në {hv_bpk:,.0f}.\n"
+    f"* **Dritaret e dendura vetëm** nuk ndihmojnë ({hv_bws:,.0f} në {s_bws:.0f} s): pa diversitet në "
+    "seleksion, kandidatët e rinj thjesht zëvendësojnë njëri-tjetrin.\n"
+    f"* **Rrjeti i hyrjes ka rëndësi kritike.** Me rrjetin që e kapërcen $v = 0.5$, turet b → c kushtojnë "
+    f"të paktën 397 m/s dhe HV bie në {hv_bct:,.0f}. Me hyrje në rrafsh dhe skanimin e $T_0$, i njëjti "
+    f"kërkim me B = 300 jep **{hv_bc300:,.0f}** në vetëm {s_bc300 / 60:.0f} min, më shumë se A4 me B = 1200.\n"
+    f"* **Gjerësia dhe farat e ndryshme.** B = 1000 jep {hv_bc1000:,.0f} ({s_bc1000 / 60:.0f} min). "
+    f"Bashkimi i tre ekzekutimeve kryesore me frontin e mëparshëm jep {hv_main3:,.0f}; dy ekzekutimet e "
+    f"fokusuara në mes të frontit e çojnë në {hv_main5:,.0f}.\n"
+    f"* **Pjesa e shpejtë e frontit** dha fitimin e fundit më të madh: me hyrje më të hershme bashkimi "
+    f"arrin **{hv_all:,.0f}**. Turi më i shpejtë zgjat {t_min:.0f} ditë, kundrejt 1657 ditëve te A4.\n\n"
+    f"Gjithsej, ekzekutimet e A7 zgjatën rreth {a7_minutes:.0f} minuta në 8 bërthama. Mësimi: pasi "
+    "struktura e problemit u kuptua më mirë, pak ndryshime në hyrje dhe në seleksion vlenin më shumë "
+    "se një beam disa herë më i gjerë.")
+
 T["REZULTATI_FINAL"] = (
-    f"Pipeline-i final bashkon turet e plota nga të gjitha ekzekutimet e beam search-it, i lustron me CMA-ES "
+    f"Pipeline-i final bashkon turet e plota nga të gjitha ekzekutimet e beam search-it (A4 dhe A7), i lustron me CMA-ES "
     f"dhe zgjedh me programim dinamik nënbashkësinë optimale. Rezultati:\n\n"
-    f"* **Hipervëllimi: {HV:,.0f}** (rezultati në Optimize: $-{HV:,.3f}$), me {n_sel} zgjidhje "
-    f"(fronti ka më pak se 100 pika jo-të-dominuara, prandaj përdoren të gjitha).\n"
+    f"* **Hipervëllimi: {HV:,.0f}** (rezultati në Optimize: $-{HV:,.3f}$), me {n_sel} zgjidhje. "
+    f"Versioni i mëparshëm (vetëm A4) kishte {HV_OLD:,.0f} me {len(old_pts)} zgjidhje.\n"
     f"* Zgjidhja më ekonomike: $\\Delta V = {dv_min:.1f}$ m/s për {t_at_dvmin:.0f} ditë.\n"
     f"* Zgjidhja më e shpejtë: {t_min:.0f} ditë për $\\Delta V = {dv_at_tmin:.0f}$ m/s.\n"
     f"* Krahasuar me renditjen zyrtare të SpOC 2022 (1. Space Coders 5 870 437; 2. fcmaes 5 731 152; "
     f"3. Team HRI 5 601 396; 4. haiven 5 503 791), rezultati do të ishte në **vendin e {rank}-të** nga 20 ekipe.\n"
     "* Çdo vektor në `results/final/submission.json` është rivlerësuar me funksionin e fitnesit dhe i "
     "plotëson të dy kufizimet.\n\n"
-    "Turet e mira kanë të njëjtën strukturë: hyrje me $T_0 \\approx 1500$ ditë dhe $\\Delta V_{init} \\approx 0$; "
-    "fly-by i parë kap sondën në një orbitë me periodë 120–200 ditë; fly-by-t e mëpasshëm e zvogëlojnë "
-    "periodën hap pas hapi (p.sh. 158 → 79 → 53 → 45 → 34 ditë), dhe hapat e fundit zgjasin vetëm 20–35 ditë. "
-    "Planeti c (i dyti nga ylli) shfaqet shpesh si planet i parë: ka masë të madhe dhe është afër yllit, "
-    "kështu që fly-by i tij e ndryshon shumë orbitën.")
+    "Të gjitha turet e frontit final fillojnë me **b → c** dhe vazhdojnë kryesisht me f ose g. Hyrja bëhet "
+    "në rrafshin e planetëve, me $T_0 \\approx 1499.5$ ditë dhe $\\Delta V_{init} \\approx 0$ për pjesën "
+    "ekonomike të frontit, ose 20–80 ditë më herët për pjesën e shpejtë. Kohëzgjatja e hapit b → c "
+    "përcakton pozitën në front: sa më i shkurtër, aq më shumë $\\Delta V$ kushton DSM-ja, ndërsa "
+    "hapat e mëpasshëm mbeten pothuajse balistikë dhe zgjasin vetëm 18–40 ditë.")
 
 T["PERFUNDIME"] = (
     "1. **Analiza e strukturës ia vlen më shumë se fuqia llogaritëse.** Hyrja pothuajse e ndarë, "
@@ -141,16 +184,21 @@ T["PERFUNDIME"] = (
     "4. **Algoritmet ndihmëse** kanë rol të qartë: Lambert-screening (shpejtësi), DE (saktësi në modelin "
     "real), CMA-ES (kondicionimi i keq), programimi dinamik (zgjedhja optimale, $O(kn^2)$, e provuar me "
     "kërkim shterues).\n"
-    "5. **Vërtetimi i modelit** me integrim numerik të pavarur na lejoi të punojmë pa bibliotekat zyrtare "
+    "5. **Analiza e frontit drejton kërkimin.** A7 tregoi se kufiri i A4 nuk ishte fuqia llogaritëse, por "
+    "detaje të hyrjes (rrafshi i planetëve, zerot e $\\Delta V_{init}$) dhe të seleksionit (diversiteti). "
+    f"Me to HV u rrit nga {HV_OLD:,.0f} në {HV:,.0f}.\n"
+    "6. **Vërtetimi i modelit** me integrim numerik të pavarur na lejoi të punojmë pa bibliotekat zyrtare "
     "dhe zbuloi veçori të kodit zyrtar (p.sh. periapsi negativ për hiperbola) që ndikojnë drejtpërdrejt në hapësirën e zgjidhjeve.\n\n"
-    "**Punë e ardhshme.** (i) Beam më i gjerë ose disa ekzekutime paralele (cilësia rritet me $B$); "
+    "**Punë e ardhshme.** (i) Më shumë ekzekutime të fokusuara për pjesët e mesme të frontit, ku "
+    "fitimi për ekzekutim ka rënë në ~1–2 mijë HV; "
     "(ii) *lookahead* më i saktë, p.sh. kosto minimale e vlerësuar e hapave të mbetur; "
     "(iii) optimizim lokal që ruan strukturën (ndryshim i njëkohshëm i kohës dhe i fly-by-t) për të "
     "mbushur boshllëqet e frontit; (iv) implementim në C/Numba për 10–50× shpejtësi.")
 
 README_RESULT = (
     f"| | Hipervëllimi | Vendi në renditjen e SpOC 2022 |\n|---|---:|---:|\n"
-    f"| **Ky projekt** (beam search + CMA-ES + DP) | **{HV:,.0f}** | **{rank}** / 20 |\n"
+    f"| **Ky projekt** (beam search i fokusuar + CMA-ES + DP) | **{HV:,.0f}** | **{rank}** / 20 |\n"
+    f"| Versioni i mëparshëm (vetëm A4) | {HV_OLD:,.0f} | 3 / 20 |\n"
     f"| NSGA-II, 100k vlerësime | 0 | – |\n| Kërkim i rastësishëm, 100k vlerësime | 0 | – |\n\n"
     f"Zgjidhja më ekonomike: ΔV = {dv_min:.1f} m/s për {t_at_dvmin:.0f} ditë; më e shpejta: {t_min:.0f} ditë "
     f"për ΔV = {dv_at_tmin:.0f} m/s. Dorëzimi: [`results/final/submission.json`](results/final/submission.json).")
@@ -167,6 +215,7 @@ def fill(src, dst, mapping):
 
 
 fill(os.path.join(ROOT, "docs", "templates", "RAPORTI.template.md"), os.path.join(ROOT, "docs", "RAPORTI.md"), T)
+ORD = {1: "1st", 2: "2nd", 3: "3rd"}.get(rank, f"{rank}th")
 fill(os.path.join(ROOT, "docs", "templates", "README.template.md"), os.path.join(ROOT, "README.md"),
-     {"README_RESULT": README_RESULT})
+     {"README_RESULT": README_RESULT, "HV": f"{HV:,.0f}", "RANK_EN": ORD})
 print("HV", HV, "rank", rank, "fit", k, c, r2)

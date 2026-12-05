@@ -68,6 +68,19 @@ def main():
     rows.append(summary_row("A4 B = 150, T0 i zhvendosur (−40, −80 d)", [load("beam_offsets.pkl")]))
     rows.append(summary_row("A4 B = 300, farë 3, DE G = 90, T0 (0, −20 d)", [load("beam_w300_s3.pkl")]))
     rows.append(summary_row("A4 B = 1200, farë 3, DE G = 90, T0 (0, −20 d), 8 bërthama", [load("beam_w1200.pkl")]))
+    # A7: focused search on b -> c tours (scripts/run_focused.sh)
+    rows.append(summary_row("A7 ablacion: vetëm b si planet i parë, B = 150", [load("beam_b_w150.pkl")]))
+    rows.append(summary_row("A7 ablacion: + per-key 40", [load("beam_b_w150_pk40.pkl")]))
+    rows.append(summary_row("A7 ablacion: + dritare DE 8-ditore", [load("beam_b_w150_ws8.pkl")]))
+    rows.append(summary_row("A7 ablacion: b→c, rrjet v pa v = 0.5", [load("bc_test.pkl")]))
+    rows.append(summary_row("A7 b→c, hyrje në rrafsh + skanim T0, B = 300", [load("bc_w300.pkl")]))
+    rows.append(summary_row("A7 b→c, B = 1000, farë 2", [load("bc_w1000.pkl")]))
+    rows.append(summary_row("A7 b→c, B = 1000, farë 7, T0 (0, −5, −10 d)", [load("bc_w1000_s7.pkl")]))
+    rows.append(summary_row("A7 b→c, hapi 1: 45–125 d, B = 1200", [load("bc_mid_s11.pkl")]))
+    rows.append(summary_row("A7 b→c, λ ≤ 64, B = 1200", [load("bc_lam_s13.pkl")]))
+    rows.append(summary_row("A7 b→c, zona e shpejtë, T0 −15…−60 d, B = 800", [load("bc_fast.pkl")]))
+    rows.append(summary_row("A7 b→c, zona e shpejtë, T0 −20…−90 d, λ ≤ 128", [load("bc_fast2.pkl")]))
+    rows.append(summary_row("A7 b→c, zona e shpejtë, T0 −10…−110 d, λ ≤ 128", [load("bc_fast3.pkl")]))
     rows = [r for r in rows if r is not None]
 
     final = None
@@ -83,7 +96,7 @@ def main():
             fh.write(f"| {r[0]} | {r[1]:,.0f} | {fmt(r[3])} | {fmt(r[4])} | {r[5]:,.0f} | {r[6]:,.0f} | {r[7]} |\n")
         if final:
             P = np.array([f[:2] for _, f in final["final"]])
-            fh.write(f"| **Pipeline i plotë A4+A5+A6 ({len(P)} zgjidhje)** | **{final['hv']:,.0f}** | "
+            fh.write(f"| **Pipeline i plotë A4+A7+A5+A6 ({len(P)} zgjidhje)** | **{final['hv']:,.0f}** | "
                      f"{P[:, 0].min():,.1f} | {P[P[:, 0] < REF[0], 1].min():,.1f} | {len(P)} | – | 1 |\n")
     print(open("results/summary.md").read())
 
@@ -98,6 +111,9 @@ def main():
         d = load("beam_main.pkl" if w == 150 else f"beam_w{w}.pkl")
         if d:
             series.append((f"A4 Beam B={w}", pts_of(d), dict(color=c, lw=1)))
+    d = load("bc_w1000.pkl")
+    if d:
+        series.append(("A7 b→c, B=1000", pts_of(d), dict(color="tab:green", lw=1)))
     if final:
         series.append((f"Pipeline final ({len(final['final'])} zgjidhje)", [f[:2] for _, f in final["final"]], dict(color="tab:red", lw=1.6)))
     plot_fronts(series, os.path.join(FIG, "fronti_pareto.png"))

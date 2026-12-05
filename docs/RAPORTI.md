@@ -37,12 +37,13 @@ Nga këndvështrimi i lëndës, problemi është interesant sepse kombinon:
 3. **dy objektiva**, dhe
 4. kufizime që janë jo-të-lëmuara (kontrolli i afrimit me yllin).
 
-Në këtë projekt kemi projektuar, implementuar dhe analizuar gjashtë algoritme, nga ato
+Në këtë projekt kemi projektuar, implementuar dhe analizuar shtatë algoritme, nga ato
 gjenerike (kërkim i rastësishëm, NSGA-II), te ato që shfrytëzojnë strukturën e problemit
-(kërkim *greedy*, *beam search* shumë-objektiv me dekompozim sipas hapave, CMA-ES lokal dhe
-programim dinamik për zgjedhjen optimale të nënbashkësisë).
+(kërkim *greedy*, *beam search* shumë-objektiv me dekompozim sipas hapave, një version i tij i
+fokusuar në familjen më të mirë të tureve, CMA-ES lokal dhe programim dinamik për zgjedhjen
+optimale të nënbashkësisë).
 
-**Rezultati kryesor.** Pipeline-i i propozuar arrin hipervëllim **5,667,001** (rezultati në platformë: $-5,667,001$) me 55 zgjidhje, që do ta vendoste në **vendin e 3-të** të renditjes zyrtare të SpOC 2022. Algoritmet gjenerike, me buxhet të krahasueshëm llogaritës, nuk gjejnë asnjë zgjidhje brenda pikës referuese (hipervëllim 0).
+**Rezultati kryesor.** Pipeline-i i propozuar arrin hipervëllim **5,839,724** (rezultati në platformë: $-5,839,724$) me 100 zgjidhje, që do ta vendoste në **vendin e 2-të** të renditjes zyrtare të SpOC 2022. Algoritmet gjenerike, me buxhet të krahasueshëm llogaritës, nuk gjejnë asnjë zgjidhje brenda pikës referuese (hipervëllim 0).
 
 # Formulimi i problemit
 
@@ -259,17 +260,54 @@ $$\mathrm{best}_c(i) = \max_{j > i}\Big[(f_1^{(j)} - f_1^{(i)})(r_2 - f_2^{(i)})
 Kompleksiteti $O(k\,n^2)$ kohë dhe $O(k\,n)$ kujtesë ($k = 100$). Korrektësia u verifikua kundrejt
 kërkimit shterues të të gjitha nënbashkësive në teste të rastësishme (`python -m trappist.hv`).
 
+## A7 – Beam search i fokusuar në turet b → c
+
+Analiza e frontit të A4 tregoi se kufiri nuk ishte më gjerësia $B$, por **cilat gjendje
+mbijetojnë** në nivelet e para. Shumica e tureve të A4 fillojnë me planetin c. Kur e kufizuam
+kërkimin te turet që fillojnë me **b** (planeti më i afërt me yllin), u pa se fly-by i parë te b
+e kap sondën në një orbitë shumë më të vogël, dhe i gjithë turi bëhet 50–70 ditë më i shpejtë për
+të njëjtin $\Delta V$. Megjithatë, A4 nuk i gjente këto ture, për katër arsye që i identifikuam
+dhe i korrigjuam një nga një:
+
+1. **Hyrja në rrafshin e planetëve.** Planetët e TRAPPIST-1 janë pothuajse koplanarë, prandaj
+   turet më të mira hyjnë me $v \approx 0.5$ (gjerësi ≈ 0°). Rrjeti uniform i A4 ($n_v = 14$)
+   e kapërcente pikërisht këtë vlerë (0.482 → 0.518). A7 përdor rrjet të dendur
+   $u \in [0.30, 0.48]$ dhe $v \in \{0.496, \dots, 0.516\}$.
+2. **Të gjitha kohët e hyrjes me $\Delta V_{init} \approx 0$.** Planeti b e rrotullon yllin çdo
+   1.51 ditë, prandaj $\Delta V_{init}(T_0)$ lëkundet dhe ka disa zero brenda pak ditësh. Kërkimi
+   i artë i A4 gjen vetëm njërën. A7 skanon $T_0 \in [1485, 1515]$ me hap 0.05 ditë dhe merr
+   çdo minimum lokal me $\Delta V_{init} < 5$ m/s (`zero_T0s`), plus zhvendosje opsionale të $T_0$.
+3. **Hapi i parë b → c me dritare të dendura.** Fronti përcaktohet kryesisht nga kohëzgjatja e
+   hapit b → c (48–170 ditë): sa më i shkurtër, aq më shumë $\Delta V$ kushton DSM-ja, ndërsa hapat
+   e tjerë mbeten pothuajse balistikë (18–40 ditë). Për hapin e parë DE ekzekutohet në dritare
+   2–10-ditore (në vend të 7 dritareve të gjera të A4), kështu që ruhen shumë kompromise.
+4. **Diversitet në seleksion.** Kufiri `per_key` (nyje për bashkësi planetësh) i A4 ishte
+   $B/20$: kur planeti i parë është i fiksuar, në nivelin 1 mbijetonin vetëm 42 nga 150 nyje.
+   A7 e bën kufirin të konfigurueshëm dhe e zbaton **veçmas për çdo interval kohe** (3–10 ditë),
+   që turet e shpejta dhe ato ekonomike të mos e zëvendësojnë njëra-tjetrën. Peshat
+   $\lambda$ të seleksionit u zgjeruan deri në 64–128 m/s/ditë, sepse në pjesën e shpejtë të
+   frontit kompromisi real është 15–50 m/s për ditë.
+
+Për **pjesën e shpejtë** të frontit ($\Delta V > 1600$ m/s) ia vlen të shpenzohet $\Delta V$ në
+hyrje: me $T_0$ 15–110 ditë më herët, turi i plotë zgjat vetëm 1571 ditë.
+
+Kompleksiteti mbetet $O(n^2 B (m + W N_P G))$; ndryshon vetëm numri i dritareve $W$ në nivelin e
+parë dhe numri i rrënjëve (hyrjeve). Të gjitha opsionet janë parametra të `scripts/run_beam.py`
+(`--planets`, `--first-next`, `--u-range`, `--v-values`, `--T0-scan`, `--first-window`,
+`--window-step`, `--per-key`, `--time-bucket`, `--lams`), dhe komandat e sakta janë në
+`scripts/run_focused.sh`.
+
 ## Pipeline-i i plotë
 
 ```text
-entry_nodes  →  A4 beam search (disa ekzekutime)  →  bashkimi i tureve
+entry_nodes  →  A4 beam search + A7 beam i fokusuar (disa ekzekutime)  →  bashkimi i tureve
              →  A5 CMA-ES në 3 shtresat e para jo-të-dominuara
              →  A6 nënbashkësia optimale (≤ 100)  →  submission.json
 ```
 
 # Eksperimentet
 
-**Mjedisi.** Python 3.13, NumPy, SciPy; 2 bërthama CPU. Çdo vlerësim i fitnesit kushton
+**Mjedisi.** Python 3.13, NumPy, SciPy; 2 bërthama CPU (eksperimentet e A7: Python 3.9, 8 bërthama). Çdo vlerësim i fitnesit kushton
 $\approx 0.8$ ms në Python të pastër; vlerësimi i vektorizuar i një hapi $\approx 3$–$10\ \mu$s.
 
 Tabela 2 përmbledh të gjitha ekzekutimet. Algoritmet e rastësishme janë ekzekutuar me 3 farë (*seeds*), beam search-i është determinist për një farë të dhënë.
@@ -290,7 +328,19 @@ Tabela 2 përmbledh të gjitha ekzekutimet. Algoritmet e rastësishme janë ekze
 | A4 B = 150, T0 i zhvendosur (−40, −80 d) | 3,747,060 | 710.5 | 1,821.4 | 364 | 849 | 1 |
 | A4 B = 300, farë 3, DE G = 90, T0 (0, −20 d) | 5,626,487 | 0.1 | 1,689.6 | 677 | 1,818 | 1 |
 | A4 B = 1200, farë 3, DE G = 90, T0 (0, −20 d), 8 bërthama | 5,661,140 | 0.1 | 1,656.9 | 2,811 | 703 | 1 |
-| **Pipeline i plotë A4+A5+A6 (55 zgjidhje)** | **5,667,001** | 0.1 | 1,656.9 | 55 | – | 1 |
+| A7 ablacion: vetëm b si planet i parë, B = 150 | 5,400,283 | 1.8 | 1,788.5 | 399 | 99 | 1 |
+| A7 ablacion: + per-key 40 | 5,514,447 | 1.8 | 1,689.2 | 400 | 110 | 1 |
+| A7 ablacion: + dritare DE 8-ditore | 5,481,212 | 0.0 | 1,761.4 | 515 | 376 | 1 |
+| A7 ablacion: b→c, rrjet v pa v = 0.5 | 4,710,555 | 397.0 | 1,671.0 | 368 | 98 | 1 |
+| A7 b→c, hyrje në rrafsh + skanim T0, B = 300 | 5,756,890 | 0.0 | 1,635.2 | 910 | 250 | 1 |
+| A7 b→c, B = 1000, farë 2 | 5,782,552 | 0.0 | 1,635.2 | 2,971 | 565 | 1 |
+| A7 b→c, B = 1000, farë 7, T0 (0, −5, −10 d) | 5,784,476 | 0.0 | 1,635.1 | 2,840 | 718 | 1 |
+| A7 b→c, hapi 1: 45–125 d, B = 1200 | 5,572,156 | 92.9 | 1,647.8 | 3,377 | 738 | 1 |
+| A7 b→c, λ ≤ 64, B = 1200 | 5,587,964 | 93.0 | 1,616.2 | 2,483 | 746 | 1 |
+| A7 b→c, zona e shpejtë, T0 −15…−60 d, B = 800 | 5,105,745 | 308.7 | 1,598.2 | 2,159 | 427 | 1 |
+| A7 b→c, zona e shpejtë, T0 −20…−90 d, λ ≤ 128 | 3,428,500 | 1,050.5 | 1,585.5 | 1,017 | 635 | 1 |
+| A7 b→c, zona e shpejtë, T0 −10…−110 d, λ ≤ 128 | 2,099,050 | 1,629.9 | 1,570.9 | 1,085 | 1,476 | 1 |
+| **Pipeline i plotë A4+A7+A5+A6 (100 zgjidhje)** | **5,839,724** | 0.0 | 1,570.9 | 100 | – | 1 |
 
 : Krahasimi i algoritmeve (HV = hipervëllimi, sa më i madh aq më mirë; T min = koha më e shkurtër ndër zgjidhjet me ΔV < 2500 m/s).
 
@@ -321,17 +371,29 @@ Për të kuptuar rolin e secilit komponent të gjenerimit të fëmijëve, me B =
 
 Përfundimi i ablacionit: komponentët plotësojnë njëri-tjetrin, dhe DE në modelin e saktë është komponenti i domosdoshëm.
 
+## Kërkimi i fokusuar b → c (A7)
+
+Ndryshimet e A7 u provuan një nga një (tabela 2, rreshtat A7). Rezultatet kryesore:
+
+* **Vetëm b si planet i parë** (B = 150) jep 5,400,283, më pak se A4 me të gjithë planetët. Arsyeja: kufiri `per_key` lë vetëm 42 nyje në nivelin 1. Me `per_key` = 40 HV rritet në 5,514,447.
+* **Dritaret e dendura vetëm** nuk ndihmojnë (5,481,212 në 376 s): pa diversitet në seleksion, kandidatët e rinj thjesht zëvendësojnë njëri-tjetrin.
+* **Rrjeti i hyrjes ka rëndësi kritike.** Me rrjetin që e kapërcen $v = 0.5$, turet b → c kushtojnë të paktën 397 m/s dhe HV bie në 4,710,555. Me hyrje në rrafsh dhe skanimin e $T_0$, i njëjti kërkim me B = 300 jep **5,756,890** në vetëm 4 min, më shumë se A4 me B = 1200.
+* **Gjerësia dhe farat e ndryshme.** B = 1000 jep 5,782,552 (9 min). Bashkimi i tre ekzekutimeve kryesore me frontin e mëparshëm jep 5,790,104; dy ekzekutimet e fokusuara në mes të frontit e çojnë në 5,798,413.
+* **Pjesa e shpejtë e frontit** dha fitimin e fundit më të madh: me hyrje më të hershme bashkimi arrin **5,839,600**. Turi më i shpejtë zgjat 1571 ditë, kundrejt 1657 ditëve te A4.
+
+Gjithsej, ekzekutimet e A7 zgjatën rreth 93 minuta në 8 bërthama. Mësimi: pasi struktura e problemit u kuptua më mirë, pak ndryshime në hyrje dhe në seleksion vlenin më shumë se një beam disa herë më i gjerë.
+
 # Rezultati final
 
-Pipeline-i final bashkon turet e plota nga të gjitha ekzekutimet e beam search-it, i lustron me CMA-ES dhe zgjedh me programim dinamik nënbashkësinë optimale. Rezultati:
+Pipeline-i final bashkon turet e plota nga të gjitha ekzekutimet e beam search-it (A4 dhe A7), i lustron me CMA-ES dhe zgjedh me programim dinamik nënbashkësinë optimale. Rezultati:
 
-* **Hipervëllimi: 5,667,001** (rezultati në Optimize: $-5,667,000.690$), me 55 zgjidhje (fronti ka më pak se 100 pika jo-të-dominuara, prandaj përdoren të gjitha).
-* Zgjidhja më ekonomike: $\Delta V = 0.1$ m/s për 2168 ditë.
-* Zgjidhja më e shpejtë: 1657 ditë për $\Delta V = 2487$ m/s.
-* Krahasuar me renditjen zyrtare të SpOC 2022 (1. Space Coders 5 870 437; 2. fcmaes 5 731 152; 3. Team HRI 5 601 396; 4. haiven 5 503 791), rezultati do të ishte në **vendin e 3-të** nga 20 ekipe.
+* **Hipervëllimi: 5,839,724** (rezultati në Optimize: $-5,839,723.938$), me 100 zgjidhje. Versioni i mëparshëm (vetëm A4) kishte 5,667,001 me 55 zgjidhje.
+* Zgjidhja më ekonomike: $\Delta V = 0.0$ m/s për 1873 ditë.
+* Zgjidhja më e shpejtë: 1571 ditë për $\Delta V = 2245$ m/s.
+* Krahasuar me renditjen zyrtare të SpOC 2022 (1. Space Coders 5 870 437; 2. fcmaes 5 731 152; 3. Team HRI 5 601 396; 4. haiven 5 503 791), rezultati do të ishte në **vendin e 2-të** nga 20 ekipe.
 * Çdo vektor në `results/final/submission.json` është rivlerësuar me funksionin e fitnesit dhe i plotëson të dy kufizimet.
 
-Turet e mira kanë të njëjtën strukturë: hyrje me $T_0 \approx 1500$ ditë dhe $\Delta V_{init} \approx 0$; fly-by i parë kap sondën në një orbitë me periodë 120–200 ditë; fly-by-t e mëpasshëm e zvogëlojnë periodën hap pas hapi (p.sh. 158 → 79 → 53 → 45 → 34 ditë), dhe hapat e fundit zgjasin vetëm 20–35 ditë. Planeti c (i dyti nga ylli) shfaqet shpesh si planet i parë: ka masë të madhe dhe është afër yllit, kështu që fly-by i tij e ndryshon shumë orbitën.
+Të gjitha turet e frontit final fillojnë me **b → c** dhe vazhdojnë kryesisht me f ose g. Hyrja bëhet në rrafshin e planetëve, me $T_0 \approx 1499.5$ ditë dhe $\Delta V_{init} \approx 0$ për pjesën ekonomike të frontit, ose 20–80 ditë më herët për pjesën e shpejtë. Kohëzgjatja e hapit b → c përcakton pozitën në front: sa më i shkurtër, aq më shumë $\Delta V$ kushton DSM-ja, ndërsa hapat e mëpasshëm mbeten pothuajse balistikë dhe zgjasin vetëm 18–40 ditë.
 
 ![Hipervëllimi i zgjidhjeve të zgjedhura.](../figures/hipervellimi_final.png){width=75%}
 
@@ -345,9 +407,10 @@ Turet e mira kanë të njëjtën strukturë: hyrje me $T_0 \approx 1500$ ditë d
 2. **Dekompozimi + beam search** e kthen një problem 34-dimensional të përzier në një varg nënproblemesh 4-dimensionale, me kosto lineare në gjerësinë $B$ dhe polinomiale në numrin e planetëve, në vend të $O(n!)$.
 3. **Greedy dështon** sepse vendimet e hershme (hyrja, fly-by i parë) përcaktojnë se çfarë është e mundur më vonë; beam search me *lookahead* zgjidh këtë me kosto të kontrolluar.
 4. **Algoritmet ndihmëse** kanë rol të qartë: Lambert-screening (shpejtësi), DE (saktësi në modelin real), CMA-ES (kondicionimi i keq), programimi dinamik (zgjedhja optimale, $O(kn^2)$, e provuar me kërkim shterues).
-5. **Vërtetimi i modelit** me integrim numerik të pavarur na lejoi të punojmë pa bibliotekat zyrtare dhe zbuloi veçori të kodit zyrtar (p.sh. periapsi negativ për hiperbola) që ndikojnë drejtpërdrejt në hapësirën e zgjidhjeve.
+5. **Analiza e frontit drejton kërkimin.** A7 tregoi se kufiri i A4 nuk ishte fuqia llogaritëse, por detaje të hyrjes (rrafshi i planetëve, zerot e $\Delta V_{init}$) dhe të seleksionit (diversiteti). Me to HV u rrit nga 5,667,001 në 5,839,724.
+6. **Vërtetimi i modelit** me integrim numerik të pavarur na lejoi të punojmë pa bibliotekat zyrtare dhe zbuloi veçori të kodit zyrtar (p.sh. periapsi negativ për hiperbola) që ndikojnë drejtpërdrejt në hapësirën e zgjidhjeve.
 
-**Punë e ardhshme.** (i) Beam më i gjerë ose disa ekzekutime paralele (cilësia rritet me $B$); (ii) *lookahead* më i saktë, p.sh. kosto minimale e vlerësuar e hapave të mbetur; (iii) optimizim lokal që ruan strukturën (ndryshim i njëkohshëm i kohës dhe i fly-by-t) për të mbushur boshllëqet e frontit; (iv) implementim në C/Numba për 10–50× shpejtësi.
+**Punë e ardhshme.** (i) Më shumë ekzekutime të fokusuara për pjesët e mesme të frontit, ku fitimi për ekzekutim ka rënë në ~1–2 mijë HV; (ii) *lookahead* më i saktë, p.sh. kosto minimale e vlerësuar e hapave të mbetur; (iii) optimizim lokal që ruan strukturën (ndryshim i njëkohshëm i kohës dhe i fly-by-t) për të mbushur boshllëqet e frontit; (iv) implementim në C/Numba për 10–50× shpejtësi.
 
 # Si të ekzekutohet kodi
 
@@ -356,7 +419,7 @@ pip install -r requirements.txt
 python tests/test_astro.py && python tests/test_vec.py && python tests/test_hv.py
 python scripts/run_beam.py --width 150         # A4 (~13 min në 2 bërthama)
 python scripts/run_baselines.py --algo nsga2   # A2
-python scripts/make_final.py results/runs/beam_*.pkl --out results/final
+bash scripts/run_focused.sh                    # A7 + fronti final (~2 orë në 8 bërthama)
 python scripts/make_figures.py
 python scripts/verify_submission.py results/final/submission.json
 ```

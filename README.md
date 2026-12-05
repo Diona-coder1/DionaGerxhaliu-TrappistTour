@@ -25,11 +25,12 @@ Rezultati vlerësohet me **hipervëllimin** e frontit Pareto (pika referuese [25
 
 | | Hipervëllimi | Vendi në renditjen e SpOC 2022 |
 |---|---:|---:|
-| **Ky projekt** (beam search + CMA-ES + DP) | **5,667,001** | **3** / 20 |
+| **Ky projekt** (beam search i fokusuar + CMA-ES + DP) | **5,839,724** | **2** / 20 |
+| Versioni i mëparshëm (vetëm A4) | 5,667,001 | 3 / 20 |
 | NSGA-II, 100k vlerësime | 0 | – |
 | Kërkim i rastësishëm, 100k vlerësime | 0 | – |
 
-Zgjidhja më ekonomike: ΔV = 0.1 m/s për 2168 ditë; më e shpejta: 1657 ditë për ΔV = 2487 m/s. Dorëzimi: [`results/final/submission.json`](results/final/submission.json).
+Zgjidhja më ekonomike: ΔV = 0.0 m/s për 1873 ditë; më e shpejta: 1571 ditë për ΔV = 2245 m/s. Dorëzimi: [`results/final/submission.json`](results/final/submission.json).
 
 ![Fronti Pareto](figures/fronti_pareto.png)
 
@@ -73,9 +74,17 @@ Prandaj problemi **dekompozohet hap pas hapi**:
    - *Differential Evolution* e vektorizuar optimizon parametrat e atij hapi;
    - në çdo nivel ruhen B gjendjet më të mira sipas **renditjes Pareto** dhe një vlerësimi
      *lookahead* (si A*) për koston e hapave të mbetur.
-3. **Lustrimi me CMA-ES (A5).** Turet e plota përmirësohen lokalisht, sepse optimumet shtrihen në
+3. **Beam search i fokusuar në turet b → c (A7).** Analiza e frontit tregoi se turet më të mira
+   fillojnë me planetin b, pastaj c: fly-by i parë te b e kap sondën në një orbitë të vogël, dhe
+   turi bëhet 50–70 ditë më i shpejtë. A7 përdor:
+   - hyrje në rrafshin e planetëve (v ≈ 0.5) me rrjet të dendur drejtimesh;
+   - **të gjitha** kohët e hyrjes T0 me ΔV_init ≈ 0 (b rrotullohet çdo 1.5 ditë, prandaj ka disa);
+   - dritare të dendura kohe për hapin b → c, i cili përcakton pozitën në front;
+   - diversitet në seleksion sipas intervaleve kohore dhe pesha λ deri në 128 m/s/ditë;
+   - hyrje më të hershme për pjesën e shpejtë të frontit.
+4. **Lustrimi me CMA-ES (A5).** Turet e plota përmirësohen lokalisht, sepse optimumet shtrihen në
    lugina shumë të ngushta.
-4. **Përzgjedhja me programim dinamik (A6).** Nga të gjitha zgjidhjet e gjetura zgjidhet saktësisht
+5. **Përzgjedhja me programim dinamik (A6).** Nga të gjitha zgjidhjet e gjetura zgjidhet saktësisht
    nënbashkësia me ≤ 100 pika që jep **hipervëllimin maksimal**.
 
 ## Algoritmet
@@ -86,6 +95,7 @@ Prandaj problemi **dekompozohet hap pas hapi**:
 | A2 | NSGA-II | evolucionar shumë-objektiv gjenerik (SBX + OX1) | O(N) vlerësime + O(MN²)/gjeneratë |
 | A3 | Greedy | turi ndërtohet hap pas hapi, zgjedhja më e mirë lokale | O(n²) zgjerime |
 | A4 | **Beam search shumë-objektiv** | dekompozim sipas hapave; Lambert-screening + Differential Evolution; seleksion Pareto me *lookahead* | O(n²·B·(m + W·NP·G)) |
+| A7 | **Beam search i fokusuar (b → c)** | A4 me hyrje në rrafsh, skanim të T0, dritare të dendura për hapin e parë dhe diversitet kohor në seleksion | si A4 |
 | A5 | CMA-ES | lustrim lokal i tureve të plota (luginat e ngushta) | O(E·d²) |
 | A6 | Programim dinamik | nënbashkësia optimale me ≤ 100 pika (hipervëllim maksimal) | O(k·n²) |
 
@@ -97,7 +107,8 @@ përmbledhëse është në [`results/summary.md`](results/summary.md). Eksperime
 - **krahasimin me bazat** – kërkim i rastësishëm, NSGA-II (3 farë secili) dhe greedy;
 - **shkallëzimin e beam search** sipas gjerësisë B = 10, 30, 50, 75, 150, 300;
 - **ablacionet** – vetëm Lambert-screening, vetëm DE;
-- **ndjeshmërinë** ndaj kohës së hyrjes T0.
+- **ndjeshmërinë** ndaj kohës së hyrjes T0;
+- **kërkimin e fokusuar b → c (A7)** – ablacionet e çdo ndryshimi dhe 8 ekzekutime për pjesë të ndryshme të frontit.
 
 | Fronti Pareto | Shkallëzimi sipas B |
 |---|---|
@@ -118,7 +129,7 @@ trappist/problem.py                  funksioni i fitnesit, rresht për rresht si
 trappist/vec.py, lambert_vec.py      versione të vektorizuara (NumPy) për kërkimin
 trappist/mga.py                      modeli i shpejtë Lambert + fly-by analitik
 trappist/legopt.py                   Differential Evolution për një hap (i vektorizuar)
-trappist/beam.py                     A3/A4 – beam search shumë-objektiv
+trappist/beam.py                     A3/A4/A7 – beam search shumë-objektiv
 trappist/baselines.py                A1/A2 – kërkim i rastësishëm, NSGA-II
 trappist/local.py                    A5 – CMA-ES
 trappist/hv.py                       hipervëllimi + A6 (programim dinamik)
@@ -156,21 +167,31 @@ python scripts/run_beam.py --width 150 --workers 2 --seed 0 --out results/runs/b
 Opsione të dobishme: `--width` (gjerësia B), `--de-G` (gjeneratat e DE), `--offsets` (zhvendosja e T0),
 `--no-de` / `--no-screen` (ablacionet).
 
-**3. Bazat (A1, A2)**
+**3. Beam search i fokusuar (A7) dhe fronti final** – rreth 2 orë në 8 bërthama:
+
+```bash
+bash scripts/run_focused.sh
+```
+
+Opsionet e A7 te `run_beam.py`: `--planets b --first-next c` (turet b → c), `--u-range` / `--v-values`
+(rrjeti i hyrjes), `--T0-scan` (të gjitha zerot e ΔV_init), `--first-window` (dritaret e hapit të parë),
+`--window-step`, `--per-key`, `--time-bucket` (diversiteti) dhe `--lams` (peshat e seleksionit).
+
+**4. Bazat (A1, A2)**
 
 ```bash
 python scripts/run_baselines.py --algo nsga2 --seed 0
 python scripts/run_baselines.py --algo random --seed 0
 ```
 
-**4. Fronti final (A5 + A6) dhe figurat**
+**5. Fronti final (A5 + A6) dhe figurat**
 
 ```bash
-python scripts/make_final.py results/runs/beam_*.pkl --out results/final
+python scripts/make_final.py results/final_v2/final.pkl results/runs/bc_*.pkl --out results/final
 python scripts/make_figures.py
 ```
 
-**5. Raporti** – `scripts/fill_report.py` plotëson `docs/RAPORTI.md` dhe këtë README nga
+**6. Raporti** – `scripts/fill_report.py` plotëson `docs/RAPORTI.md` dhe këtë README nga
 shabllonet në `docs/templates/`, dhe `scripts/build_pdf.sh` ndërton PDF-në (kërkon pandoc dhe xelatex).
 
 Të gjitha eksperimentet e raportit mund të përsëriten me `scripts/run_experiments.sh` (rreth 2 orë në 2 bërthama).
@@ -199,6 +220,8 @@ algorithm design and analysis. The pykep routines used by the official evaluator
 in NumPy and validated against numerical integration. The main method is a multi-objective beam
 search that decomposes the tour leg by leg (Lambert screening + vectorised Differential Evolution per
 leg, Pareto-aware selection with an A*-like lookahead), followed by CMA-ES polishing and an exact
-dynamic-programming selection of the 100 solutions with maximal hypervolume. Generic baselines
-(random search, NSGA-II, greedy) and ablations are included for comparison. The final front reaches
-a hypervolume of 5,635,615, which would place 3rd of 20 on the SpOC 2022 leaderboard.
+dynamic-programming selection of the 100 solutions with maximal hypervolume. A focused variant of the
+beam search (tours starting b → c, entry in the plane of the planets, all entry times with zero entry
+cost, dense windows for the first leg and time-bucketed selection) improved the front considerably.
+Generic baselines (random search, NSGA-II, greedy) and ablations are included for comparison. The
+final front reaches a hypervolume of 5,839,724, which would place 2nd of 20 on the SpOC 2022 leaderboard.

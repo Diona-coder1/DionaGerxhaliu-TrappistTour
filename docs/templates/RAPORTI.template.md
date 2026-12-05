@@ -37,10 +37,11 @@ Nga këndvështrimi i lëndës, problemi është interesant sepse kombinon:
 3. **dy objektiva**, dhe
 4. kufizime që janë jo-të-lëmuara (kontrolli i afrimit me yllin).
 
-Në këtë projekt kemi projektuar, implementuar dhe analizuar gjashtë algoritme, nga ato
+Në këtë projekt kemi projektuar, implementuar dhe analizuar shtatë algoritme, nga ato
 gjenerike (kërkim i rastësishëm, NSGA-II), te ato që shfrytëzojnë strukturën e problemit
-(kërkim *greedy*, *beam search* shumë-objektiv me dekompozim sipas hapave, CMA-ES lokal dhe
-programim dinamik për zgjedhjen optimale të nënbashkësisë).
+(kërkim *greedy*, *beam search* shumë-objektiv me dekompozim sipas hapave, një version i tij i
+fokusuar në familjen më të mirë të tureve, CMA-ES lokal dhe programim dinamik për zgjedhjen
+optimale të nënbashkësisë).
 
 **Rezultati kryesor.** {{REZULTATI_KRYESOR}}
 
@@ -259,17 +260,54 @@ $$\mathrm{best}_c(i) = \max_{j > i}\Big[(f_1^{(j)} - f_1^{(i)})(r_2 - f_2^{(i)})
 Kompleksiteti $O(k\,n^2)$ kohë dhe $O(k\,n)$ kujtesë ($k = 100$). Korrektësia u verifikua kundrejt
 kërkimit shterues të të gjitha nënbashkësive në teste të rastësishme (`python -m trappist.hv`).
 
+## A7 – Beam search i fokusuar në turet b → c
+
+Analiza e frontit të A4 tregoi se kufiri nuk ishte më gjerësia $B$, por **cilat gjendje
+mbijetojnë** në nivelet e para. Shumica e tureve të A4 fillojnë me planetin c. Kur e kufizuam
+kërkimin te turet që fillojnë me **b** (planeti më i afërt me yllin), u pa se fly-by i parë te b
+e kap sondën në një orbitë shumë më të vogël, dhe i gjithë turi bëhet 50–70 ditë më i shpejtë për
+të njëjtin $\Delta V$. Megjithatë, A4 nuk i gjente këto ture, për katër arsye që i identifikuam
+dhe i korrigjuam një nga një:
+
+1. **Hyrja në rrafshin e planetëve.** Planetët e TRAPPIST-1 janë pothuajse koplanarë, prandaj
+   turet më të mira hyjnë me $v \approx 0.5$ (gjerësi ≈ 0°). Rrjeti uniform i A4 ($n_v = 14$)
+   e kapërcente pikërisht këtë vlerë (0.482 → 0.518). A7 përdor rrjet të dendur
+   $u \in [0.30, 0.48]$ dhe $v \in \{0.496, \dots, 0.516\}$.
+2. **Të gjitha kohët e hyrjes me $\Delta V_{init} \approx 0$.** Planeti b e rrotullon yllin çdo
+   1.51 ditë, prandaj $\Delta V_{init}(T_0)$ lëkundet dhe ka disa zero brenda pak ditësh. Kërkimi
+   i artë i A4 gjen vetëm njërën. A7 skanon $T_0 \in [1485, 1515]$ me hap 0.05 ditë dhe merr
+   çdo minimum lokal me $\Delta V_{init} < 5$ m/s (`zero_T0s`), plus zhvendosje opsionale të $T_0$.
+3. **Hapi i parë b → c me dritare të dendura.** Fronti përcaktohet kryesisht nga kohëzgjatja e
+   hapit b → c (48–170 ditë): sa më i shkurtër, aq më shumë $\Delta V$ kushton DSM-ja, ndërsa hapat
+   e tjerë mbeten pothuajse balistikë (18–40 ditë). Për hapin e parë DE ekzekutohet në dritare
+   2–10-ditore (në vend të 7 dritareve të gjera të A4), kështu që ruhen shumë kompromise.
+4. **Diversitet në seleksion.** Kufiri `per_key` (nyje për bashkësi planetësh) i A4 ishte
+   $B/20$: kur planeti i parë është i fiksuar, në nivelin 1 mbijetonin vetëm 42 nga 150 nyje.
+   A7 e bën kufirin të konfigurueshëm dhe e zbaton **veçmas për çdo interval kohe** (3–10 ditë),
+   që turet e shpejta dhe ato ekonomike të mos e zëvendësojnë njëra-tjetrën. Peshat
+   $\lambda$ të seleksionit u zgjeruan deri në 64–128 m/s/ditë, sepse në pjesën e shpejtë të
+   frontit kompromisi real është 15–50 m/s për ditë.
+
+Për **pjesën e shpejtë** të frontit ($\Delta V > 1600$ m/s) ia vlen të shpenzohet $\Delta V$ në
+hyrje: me $T_0$ 15–110 ditë më herët, turi i plotë zgjat vetëm 1571 ditë.
+
+Kompleksiteti mbetet $O(n^2 B (m + W N_P G))$; ndryshon vetëm numri i dritareve $W$ në nivelin e
+parë dhe numri i rrënjëve (hyrjeve). Të gjitha opsionet janë parametra të `scripts/run_beam.py`
+(`--planets`, `--first-next`, `--u-range`, `--v-values`, `--T0-scan`, `--first-window`,
+`--window-step`, `--per-key`, `--time-bucket`, `--lams`), dhe komandat e sakta janë në
+`scripts/run_focused.sh`.
+
 ## Pipeline-i i plotë
 
 ```text
-entry_nodes  →  A4 beam search (disa ekzekutime)  →  bashkimi i tureve
+entry_nodes  →  A4 beam search + A7 beam i fokusuar (disa ekzekutime)  →  bashkimi i tureve
              →  A5 CMA-ES në 3 shtresat e para jo-të-dominuara
              →  A6 nënbashkësia optimale (≤ 100)  →  submission.json
 ```
 
 # Eksperimentet
 
-**Mjedisi.** Python 3.13, NumPy, SciPy; 2 bërthama CPU. Çdo vlerësim i fitnesit kushton
+**Mjedisi.** Python 3.13, NumPy, SciPy; 2 bërthama CPU (eksperimentet e A7: Python 3.9, 8 bërthama). Çdo vlerësim i fitnesit kushton
 $\approx 0.8$ ms në Python të pastër; vlerësimi i vektorizuar i një hapi $\approx 3$–$10\ \mu$s.
 
 {{TABELA_REZULTATEVE}}
@@ -289,6 +327,10 @@ $\approx 0.8$ ms në Python të pastër; vlerësimi i vektorizuar i një hapi $\
 ## Ablacionet
 
 {{DISKUTIMI_ABLACIONIT}}
+
+## Kërkimi i fokusuar b → c (A7)
+
+{{DISKUTIMI_A7}}
 
 # Rezultati final
 
@@ -311,7 +353,7 @@ pip install -r requirements.txt
 python tests/test_astro.py && python tests/test_vec.py && python tests/test_hv.py
 python scripts/run_beam.py --width 150         # A4 (~13 min në 2 bërthama)
 python scripts/run_baselines.py --algo nsga2   # A2
-python scripts/make_final.py results/runs/beam_*.pkl --out results/final
+bash scripts/run_focused.sh                    # A7 + fronti final (~2 orë në 8 bërthama)
 python scripts/make_figures.py
 python scripts/verify_submission.py results/final/submission.json
 ```
