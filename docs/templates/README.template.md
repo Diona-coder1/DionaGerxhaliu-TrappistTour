@@ -185,9 +185,11 @@ python scripts/make_figures.py
 ```
 
 **6. Raporti** – `scripts/fill_report.py` plotëson `docs/RAPORTI.md` dhe këtë README nga
-shabllonet në `docs/templates/`, dhe `scripts/build_pdf.sh` ndërton PDF-në (kërkon pandoc dhe xelatex).
+shabllonet në `docs/templates/`, dhe `scripts/build_pdf.sh` ndërton PDF-në (me pandoc + xelatex, ose pa to
+me `pip install pypandoc_binary typst`).
 
-Të gjitha eksperimentet e raportit mund të përsëriten me `scripts/run_experiments.sh` (rreth 2 orë në 2 bërthama).
+Të gjitha eksperimentet e raportit mund të përsëriten me `scripts/run_experiments.sh` (A1–A6, rreth 2 orë
+në 2 bërthama) dhe `scripts/run_focused.sh` (A7 dhe fronti final, rreth 2 orë në 8 bërthama).
 
 ## Verifikimi
 
