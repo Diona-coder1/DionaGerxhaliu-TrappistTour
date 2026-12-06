@@ -1,11 +1,11 @@
 675 feasible entry nodes (3.6s)
-/home/claude/dionagerxhaliu-trappisttour/scripts/../trappist/vec.py:108: RuntimeWarning: invalid value encountered in divide
+trappist/vec.py:108: RuntimeWarning: invalid value encountered in divide
   ih /= _norm(ih)[:, None]
-/home/claude/dionagerxhaliu-trappisttour/scripts/../trappist/vec.py:109: RuntimeWarning: invalid value encountered in divide
+trappist/vec.py:109: RuntimeWarning: invalid value encountered in divide
   lam2 = 1.0 - cn / s
-/home/claude/dionagerxhaliu-trappisttour/scripts/../trappist/vec.py:116: RuntimeWarning: overflow encountered in power
+trappist/vec.py:116: RuntimeWarning: overflow encountered in power
   T = np.sqrt(2.0 * mu / s ** 3) * tof
-/home/claude/dionagerxhaliu-trappisttour/scripts/../trappist/vec.py:116: RuntimeWarning: overflow encountered in power
+trappist/vec.py:116: RuntimeWarning: overflow encountered in power
   T = np.sqrt(2.0 * mu / s ** 3) * tof
   level 1:   2156 candidates, kept   150, best DV      0.0 m/s, best T+h  1805.8 d  (269.1s)
   level 2:   2218 candidates, kept   150, best DV      0.0 m/s, best T+h  1740.2 d  (136.5s)
